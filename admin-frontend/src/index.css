@@ -310,6 +310,8 @@ tbody tr.selected { background: var(--primary-light); }
 }
 /* Each page's root fills the main area so its .page-content is what scrolls */
 .main-area > * { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+/* Pages without a .page-content wrapper (Working List) scroll as a whole */
+.main-area > .page { overflow-y: auto; }
 .page-header {
   background: var(--surface);
   border-bottom: 1px solid var(--border);
