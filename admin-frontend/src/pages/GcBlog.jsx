@@ -4,8 +4,15 @@ import { useToast } from '../components/Toast';
 import Modal from '../components/Modal';
 
 const emptyForm = {
-  title: '', slug: '', excerpt: '', cover_image: '', body: '', status: 'draft',
+  title: '', slug: '', excerpt: '', cover_image: '', youtube_url: '', body: '', status: 'draft',
 };
+
+// Pulls the 11-character video ID out of any common YouTube link, for the
+// thumbnail preview. The server does the real check when the post is saved.
+function youtubeId(link) {
+  const match = String(link || '').match(/(?:youtu\.be\/|[?&]v=|\/(?:shorts|embed|live|v)\/)([A-Za-z0-9_-]{11})/);
+  return match ? match[1] : '';
+}
 
 const STATUS_LABELS = {
   draft: 'Draft',
@@ -18,6 +25,7 @@ function toForm(post) {
     slug: post.slug || '',
     excerpt: post.excerpt || '',
     cover_image: post.cover_image || '',
+    youtube_url: post.youtube_url || '',
     body: post.body || '',
     status: post.status,
   };
@@ -197,6 +205,25 @@ export default function GcBlog() {
           <div className="form-group mt-3">
             <label className="form-label">Cover Image URL</label>
             <input className="form-input" value={form.cover_image} onChange={(e) => setForm((p) => ({ ...p, cover_image: e.target.value }))} placeholder="https://..." />
+          </div>
+
+          <div className="form-group mt-3">
+            <label className="form-label">
+              YouTube Video
+              <span style={{ marginLeft: 8, fontSize: 11, color: 'var(--text-muted)', fontWeight: 400 }}>Optional - paste the video's link; it plays at the top of the article</span>
+            </label>
+            <input className="form-input" value={form.youtube_url} onChange={(e) => setForm((p) => ({ ...p, youtube_url: e.target.value }))} placeholder="https://www.youtube.com/watch?v=... or https://youtu.be/..." />
+            {form.youtube_url.trim() && (
+              youtubeId(form.youtube_url) ? (
+                <img
+                  src={`https://img.youtube.com/vi/${youtubeId(form.youtube_url)}/hqdefault.jpg`}
+                  alt="Video preview"
+                  style={{ marginTop: 8, width: 240, borderRadius: 6, display: 'block' }}
+                />
+              ) : (
+                <div style={{ marginTop: 6, fontSize: 12, color: 'var(--danger, #dc2626)' }}>That doesn't look like a YouTube video link.</div>
+              )
+            )}
           </div>
 
           <div className="form-group mt-3">

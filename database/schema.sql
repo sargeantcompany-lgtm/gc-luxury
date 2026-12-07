@@ -355,3 +355,6 @@ CREATE INDEX IF NOT EXISTS idx_working_list_send_log_person
     ON working_list_send_log(person_id, sent_at DESC);
 CREATE INDEX IF NOT EXISTS idx_working_list_send_log_phone
     ON working_list_send_log(phone, sent_at DESC);
+
+-- Optional YouTube video shown on a GC Luxury blog post (stored as a watch URL)
+ALTER TABLE gc_blog_posts ADD COLUMN IF NOT EXISTS youtube_url TEXT;

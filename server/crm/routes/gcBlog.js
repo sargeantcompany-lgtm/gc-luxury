@@ -13,6 +13,28 @@ function slugify(text) {
     .slice(0, 280) || 'post';
 }
 
+// Accepts any common YouTube link (watch, youtu.be, shorts, embed, live) and
+// returns a standard watch URL, '' for blank, or null when it isn't YouTube.
+function normalizeYoutubeUrl(value) {
+  const text = String(value || '').trim();
+  if (!text) return '';
+  let url;
+  try {
+    url = new URL(/^https?:\/\//i.test(text) ? text : `https://${text}`);
+  } catch {
+    return null;
+  }
+  const host = url.hostname.replace(/^(www\.|m\.|music\.)/, '');
+  let id = '';
+  if (host === 'youtu.be') id = url.pathname.slice(1).split('/')[0];
+  else if (host === 'youtube.com' || host === 'youtube-nocookie.com') {
+    id = url.searchParams.get('v') || '';
+    const match = url.pathname.match(/^\/(?:shorts|embed|live|v)\/([^/?#]+)/);
+    if (!id && match) id = match[1];
+  }
+  return /^[A-Za-z0-9_-]{11}$/.test(id) ? `https://www.youtube.com/watch?v=${id}` : null;
+}
+
 // Keep slugs unique by appending -2, -3, ... when one is already taken.
 async function uniqueSlug(base, excludeId) {
   let slug = base;
@@ -45,7 +67,7 @@ router.get('/', async (req, res) => {
   try {
     const limit = Math.min(parseInt(req.query.limit, 10) || 50, 100);
     const result = await db.query(
-      `SELECT id, title, slug, excerpt, cover_image, published_at FROM gc_blog_posts
+      `SELECT id, title, slug, excerpt, cover_image, youtube_url, published_at FROM gc_blog_posts
        WHERE status='published' ORDER BY published_at DESC LIMIT $1`,
       [limit]
     );
@@ -73,13 +95,15 @@ router.get('/:slug', async (req, res) => {
 router.post('/', requireAdmin, async (req, res) => {
   const { title, slug, excerpt, cover_image, body, status } = req.body;
   if (!title) return res.status(400).json({ error: 'title is required' });
+  const youtubeUrl = normalizeYoutubeUrl(req.body.youtube_url);
+  if (youtubeUrl === null) return res.status(400).json({ error: "That doesn't look like a YouTube video link" });
   try {
     const finalSlug = await uniqueSlug(slugify(slug || title));
     const finalStatus = status === 'published' ? 'published' : 'draft';
     const result = await db.query(
-      `INSERT INTO gc_blog_posts (title, slug, excerpt, cover_image, body, status, published_at)
-       VALUES ($1,$2,$3,$4,$5,$6, CASE WHEN $7::boolean THEN NOW() END) RETURNING *`,
-      [title, finalSlug, excerpt || null, cover_image || null, body || null, finalStatus, finalStatus === 'published']
+      `INSERT INTO gc_blog_posts (title, slug, excerpt, cover_image, body, status, published_at, youtube_url)
+       VALUES ($1,$2,$3,$4,$5,$6, CASE WHEN $7::boolean THEN NOW() END, $8) RETURNING *`,
+      [title, finalSlug, excerpt || null, cover_image || null, body || null, finalStatus, finalStatus === 'published', youtubeUrl || null]
     );
     res.status(201).json(result.rows[0]);
   } catch (err) {
@@ -92,15 +116,17 @@ router.post('/', requireAdmin, async (req, res) => {
 router.put('/:id', requireAdmin, async (req, res) => {
   const { title, slug, excerpt, cover_image, body, status } = req.body;
   if (!title) return res.status(400).json({ error: 'title is required' });
+  const youtubeUrl = normalizeYoutubeUrl(req.body.youtube_url);
+  if (youtubeUrl === null) return res.status(400).json({ error: "That doesn't look like a YouTube video link" });
   try {
     const finalSlug = await uniqueSlug(slugify(slug || title), req.params.id);
     const finalStatus = status === 'published' ? 'published' : 'draft';
     const result = await db.query(
       `UPDATE gc_blog_posts SET title=$1, slug=$2, excerpt=$3, cover_image=$4, body=$5, status=$6,
          published_at = CASE WHEN $7::boolean THEN COALESCE(published_at, NOW()) ELSE published_at END,
-         updated_at=NOW()
+         youtube_url=$9, updated_at=NOW()
        WHERE id=$8 RETURNING *`,
-      [title, finalSlug, excerpt || null, cover_image || null, body || null, finalStatus, finalStatus === 'published', req.params.id]
+      [title, finalSlug, excerpt || null, cover_image || null, body || null, finalStatus, finalStatus === 'published', req.params.id, youtubeUrl || null]
     );
     if (!result.rows.length) return res.status(404).json({ error: 'Post not found' });
     res.json(result.rows[0]);
@@ -121,3 +147,4 @@ router.delete('/:id', requireAdmin, async (req, res) => {
 });
 
 module.exports = router;
+module.exports.normalizeYoutubeUrl = normalizeYoutubeUrl;
