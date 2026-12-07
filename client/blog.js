@@ -29,10 +29,30 @@ function renderBody(body) {
     .join("");
 }
 
+// The server stores videos as https://www.youtube.com/watch?v=<11-char id>.
+function youtubeId(link) {
+  const match = String(link || "").match(/[?&]v=([A-Za-z0-9_-]{11})/);
+  return match ? match[1] : "";
+}
+
+function videoEmbed(link, title) {
+  const id = youtubeId(link);
+  if (!id) return "";
+  return `
+    <div class="post-video">
+      <iframe src="https://www.youtube-nocookie.com/embed/${id}?rel=0" title="${escapeHtml(title)}"
+        loading="lazy" allowfullscreen referrerpolicy="strict-origin-when-cross-origin"
+        allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture; web-share"></iframe>
+    </div>`;
+}
+
 function postCard(post) {
   const link = `/post.html?slug=${encodeURIComponent(post.slug)}`;
-  const cover = post.cover_image
-    ? `<img src="${escapeHtml(post.cover_image)}" alt="" class="listing-card-photo" loading="lazy">`
+  const videoId = youtubeId(post.youtube_url);
+  // A post without a cover image uses its video's thumbnail instead.
+  const coverSrc = post.cover_image || (videoId ? `https://img.youtube.com/vi/${videoId}/hqdefault.jpg` : "");
+  const cover = coverSrc
+    ? `<img src="${escapeHtml(coverSrc)}" alt="" class="listing-card-photo" loading="lazy">`
     : `<div class="listing-card-photo listing-card-photo--empty"></div>`;
   const card = document.createElement("a");
   card.className = "listing-card blog-card";
@@ -90,7 +110,7 @@ async function initPost() {
     article.innerHTML = `
       <div class="post-meta">${formatDate(post.published_at)}</div>
       <h1 class="post-title">${escapeHtml(post.title)}</h1>
-      ${post.cover_image ? `<img src="${escapeHtml(post.cover_image)}" alt="" class="post-cover">` : ""}
+      ${videoEmbed(post.youtube_url, post.title) || (post.cover_image ? `<img src="${escapeHtml(post.cover_image)}" alt="" class="post-cover">` : "")}
       <div class="post-body">${renderBody(post.body)}</div>
     `;
   } catch {
