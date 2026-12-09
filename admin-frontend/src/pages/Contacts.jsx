@@ -62,8 +62,27 @@ function formatDate(d) {
   return new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 }
 
+// Tap-to-text: the message is kept in this browser and {{name}} becomes the
+// contact's first name.
+const TEXT_MESSAGE_KEY = 'contacts_text_message';
+const DEFAULT_TEXT_MESSAGE = "Hi {{name}}, it's Adam from Ray White Malan + Co. ";
+
+function smsPhone(phone) {
+  let digits = String(phone || '').replace(/[^+0-9]/g, '');
+  if (digits.startsWith('0')) digits = '+61' + digits.slice(1);
+  return digits;
+}
+
+function personaliseText(message, contact) {
+  const firstName = String(contact?.first_name || '').trim().split(' ')[0];
+  return message.replaceAll('{{name}}', firstName);
+}
+
 export default function Contacts() {
   const { show } = useToast();
+  const [textContact, setTextContact] = useState(null);
+  const [textMessage, setTextMessage] = useState(() => localStorage.getItem(TEXT_MESSAGE_KEY) || DEFAULT_TEXT_MESSAGE);
+  const textInput = useRef(null);
   const [searchParams] = useSearchParams();
   const [contacts, setContacts] = useState([]);
   const [total, setTotal] = useState(0);
@@ -220,6 +239,33 @@ export default function Contacts() {
   }
 
   // ── Notes ───────────────────────────────────────────────────────
+  function openText(contact) {
+    if (!contact.phone) { show('This contact has no phone number', 'error'); return; }
+    if (contact.do_not_contact) { show('This contact is marked Do Not Contact', 'error'); return; }
+    setTextContact(contact);
+  }
+
+  function insertFirstName() {
+    const input = textInput.current;
+    const start = input?.selectionStart ?? textMessage.length;
+    const end = input?.selectionEnd ?? textMessage.length;
+    setTextMessage(`${textMessage.slice(0, start)}{{name}}${textMessage.slice(end)}`);
+    requestAnimationFrame(() => {
+      input?.focus();
+      input?.setSelectionRange(start + 8, start + 8);
+    });
+  }
+
+  function sendText() {
+    const contact = textContact;
+    const text = personaliseText(textMessage, contact);
+    localStorage.setItem(TEXT_MESSAGE_KEY, textMessage);
+    // Keep a record on the contact; the text itself is sent from the phone.
+    contactsApi.addNote(contact.id, { note: `Text: ${text}` }).catch(() => {});
+    setTextContact(null);
+    window.location.href = `sms:${smsPhone(contact.phone)}?&body=${encodeURIComponent(text)}`;
+  }
+
   async function openNotes(contact) {
     setShowNotes(contact);
     setNoteText('');
@@ -456,7 +502,18 @@ export default function Contacts() {
                   <tr key={c.id} className={selected.has(c.id) ? 'selected' : ''}>
                     <td><input type="checkbox" checked={selected.has(c.id)} onChange={() => toggleSelect(c.id)} /></td>
                     <td>
-                      <span style={{ fontWeight: 500 }}>{c.first_name} {c.last_name}</span>
+                      {c.phone && !c.do_not_contact ? (
+                        <button
+                          type="button"
+                          title={`Text ${c.first_name} on ${c.phone}`}
+                          onClick={() => openText(c)}
+                          style={{ border: 0, background: 'none', padding: 0, font: 'inherit', fontWeight: 600, color: 'var(--primary)', cursor: 'pointer', textAlign: 'left' }}
+                        >
+                          {c.first_name} {c.last_name}
+                        </button>
+                      ) : (
+                        <span style={{ fontWeight: 500 }}>{c.first_name} {c.last_name}</span>
+                      )}
                       {c.buyer_notes && (
                         <div title={c.buyer_notes} style={{ fontSize: 11, color: 'var(--text-muted)', maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                           {c.buyer_notes}
@@ -492,6 +549,9 @@ export default function Contacts() {
                     </td>
                     <td>
                       <div style={{ display: 'flex', gap: 4 }}>
+                        {c.phone && !c.do_not_contact && (
+                          <button className="btn btn-ghost btn-sm btn-icon" title="Text" onClick={() => openText(c)}>💬</button>
+                        )}
                         <button className="btn btn-ghost btn-sm btn-icon" title="Edit" onClick={() => openEdit(c)}>✏️</button>
                         <button className="btn btn-ghost btn-sm btn-icon" title="Notes" onClick={() => openNotes(c)}>📝</button>
                         <button className="btn btn-ghost btn-sm btn-icon" title={c.do_not_contact ? 'Remove DNC' : 'Add DNC'} onClick={() => toggleDnc(c)}>
@@ -525,6 +585,39 @@ export default function Contacts() {
           )}
         </div>
       </div>
+
+      {/* Text Modal */}
+      <Modal open={!!textContact} onClose={() => setTextContact(null)} title={`Text ${textContact?.first_name || ''} ${textContact?.last_name || ''}`} size="md"
+        footer={
+          <>
+            <button className="btn btn-secondary" onClick={() => setTextContact(null)}>Cancel</button>
+            <button className="btn btn-primary" onClick={sendText} disabled={!textMessage.trim()}>Open in Messages</button>
+          </>
+        }
+      >
+        {textContact && (
+          <div style={{ display: 'grid', gap: 10 }}>
+            <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>To {textContact.phone}</div>
+            <textarea
+              ref={textInput}
+              className="form-textarea"
+              rows={5}
+              value={textMessage}
+              onChange={(e) => setTextMessage(e.target.value)}
+            />
+            <div>
+              <button className="btn btn-secondary btn-sm" type="button" onClick={insertFirstName}>Insert first name</button>
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--text-muted)' }}>Sends as:</div>
+            <div style={{ fontSize: 14, whiteSpace: 'pre-wrap', background: 'var(--bg)', borderRadius: 8, padding: '10px 12px' }}>
+              {personaliseText(textMessage, textContact)}
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--text-muted)' }}>
+              Opens your phone's Messages app with the number and text filled in - you press send there. Your message is remembered for the next contact.
+            </div>
+          </div>
+        )}
+      </Modal>
 
       {/* Add Contact Modal */}
       <Modal open={showAdd} onClose={() => setShowAdd(false)} title="Add Contact" size="lg"
