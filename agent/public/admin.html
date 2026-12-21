@@ -1404,6 +1404,11 @@ function showAdmin(){
   loadOffers();
   loadOffMarket();
   loadClients();
+  if (window.dealMakerNewAddress !== undefined) {
+    editListing(null);
+    document.getElementById('omAddress').value = window.dealMakerNewAddress;
+    delete window.dealMakerNewAddress;
+  }
 }
 
 async function login(e){
@@ -1430,6 +1435,9 @@ if (EMBED){
   document.documentElement.classList.add('embed');
   const tab = new URLSearchParams(location.search).get('tab');
   if (['appraisals', 'listings', 'offers', 'offmarket', 'clients'].includes(tab)) showTab(tab);
+  // From Deal Maker: open a new off-market property with the seller's address filled in.
+  const newAddress = new URLSearchParams(location.search).get('new');
+  if (tab === 'offmarket' && newAddress !== null) window.dealMakerNewAddress = newAddress;
   // Don't open the appraisal builder inside the CRM's frame.
   document.addEventListener('click', e => {
     const a = e.target.closest('a[href^="/adam/appraisal-tool"]');

@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom';
 import { contactsApi, brandsApi } from '../services/api';
 import { useToast } from '../components/Toast';
 import Modal from '../components/Modal';
+import { AddToDealMakerButton, useDealMakerRefs } from '../components/AddToDealMaker';
 
 const STAGES = ['New', 'Contacted', 'Warm', 'Meeting Booked', 'Listed'];
 const STAGE_CLASS = {
@@ -80,6 +81,7 @@ function personaliseText(message, contact) {
 
 export default function Contacts() {
   const { show } = useToast();
+  const dealMaker = useDealMakerRefs();
   const [textContact, setTextContact] = useState(null);
   const [textMessage, setTextMessage] = useState(() => localStorage.getItem(TEXT_MESSAGE_KEY) || DEFAULT_TEXT_MESSAGE);
   const textInput = useRef(null);
@@ -490,7 +492,7 @@ export default function Contacts() {
                   <th>Stage</th>
                   <th>Added</th>
                   <th>Status</th>
-                  <th style={{ width: 160 }}>Actions</th>
+                  <th style={{ width: 260 }}>Actions</th>
                 </tr>
               </thead>
               <tbody>
@@ -558,6 +560,7 @@ export default function Contacts() {
                           {c.do_not_contact ? '✅' : '🚫'}
                         </button>
                         <button className="btn btn-ghost btn-sm btn-icon" title="Delete" onClick={() => deleteContact(c.id)}>🗑️</button>
+                        <AddToDealMakerButton source="contact" contactRef={c.id} rolesFor={dealMaker.rolesFor} onAdded={dealMaker.reload} compact />
                       </div>
                     </td>
                   </tr>

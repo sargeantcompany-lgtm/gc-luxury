@@ -66,6 +66,11 @@ const icons = {
       <line x1="7" y1="16" x2="12" y2="16"/>
     </svg>
   ),
+  deal: (
+    <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
+      <path d="M8 12l3 3 5-6"/><circle cx="12" cy="12" r="9"/>
+    </svg>
+  ),
   settings: (
     <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2">
       <circle cx="12" cy="12" r="3"/>
@@ -81,6 +86,7 @@ const navSections = [
       { to: '/dashboard', label: 'Dashboard', icon: 'dashboard' },
       { to: '/contacts', label: 'Contacts', icon: 'contacts' },
       { to: '/pipeline', label: 'Pipeline', icon: 'pipeline' },
+      { to: '/deal-maker', label: 'Deal Maker', icon: 'deal' },
     ],
   },
   {

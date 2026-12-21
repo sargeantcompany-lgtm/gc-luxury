@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import { adamLogin, getAdminKey } from '../services/api';
 
 // Adam's Ray White tools (appraisals, offers, off-market, client logins) live
@@ -14,6 +15,9 @@ const TABS = {
 export default function RayWhite({ page }) {
   const { title, tab } = TABS[page];
   const [ready, setReady] = useState(false);
+  // Deal Maker's "+ Add to Off-Market" opens the new-property form with this address.
+  const [params] = useSearchParams();
+  const newAddress = page === 'offmarket' ? params.get('new') : null;
 
   // The CRM and Ray White logins share one password, so sign into the Ray
   // White side with it before showing the frame (its own cookie may have
@@ -39,7 +43,7 @@ export default function RayWhite({ page }) {
         </div>
       </div>
       {ready ? (
-        <iframe key={tab} className="rw-frame" title={title} src={`/adam/admin?embed=1&tab=${tab}`} />
+        <iframe key={tab} className="rw-frame" title={title} src={`/adam/admin?embed=1&tab=${tab}${newAddress !== null ? `&new=${encodeURIComponent(newAddress)}` : ''}`} />
       ) : (
         <div className="page-content"><div className="text-muted" style={{ textAlign: 'center', padding: 40 }}>Loading...</div></div>
       )}

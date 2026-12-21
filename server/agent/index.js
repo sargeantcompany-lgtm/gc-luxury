@@ -1237,3 +1237,7 @@ module.exports = function handleAgent(req, res) {
     send(res, 200, data, MIME[ext] || "application/octet-stream");
   });
 };
+
+// Deal Maker (server/crm/routes/dealMaker.js) reads the off-market properties
+// from here, so they stay in one place. Same list the Off-Market admin sees.
+module.exports.offMarketListings = adminListings;

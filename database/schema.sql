@@ -358,3 +358,61 @@ CREATE INDEX IF NOT EXISTS idx_working_list_send_log_phone
 
 -- Optional YouTube video shown on a GC Luxury blog post (stored as a watch URL)
 ALTER TABLE gc_blog_posts ADD COLUMN IF NOT EXISTS youtube_url TEXT;
+
+-- ============================================
+-- Deal Maker (/admin/deal-maker)
+-- Only the buyers and sellers Adam is working with right now. These tables hold
+-- references and deal information only: names and phones are read live from
+-- contacts / working_list_people, and properties from the Off-Market files.
+-- Additive only. To undo: database/rollback-deal-maker.sql
+-- ============================================
+CREATE TABLE IF NOT EXISTS deal_people (
+    id SERIAL PRIMARY KEY,
+    contact_source VARCHAR(20) NOT NULL CHECK (contact_source IN ('contact', 'working_list')),
+    contact_ref VARCHAR(64) NOT NULL,
+    role VARCHAR(10) NOT NULL CHECK (role IN ('buyer', 'seller')),
+    budget_min BIGINT,
+    budget_max BIGINT,
+    areas TEXT[] NOT NULL DEFAULT '{}',
+    beds_min INTEGER,
+    listing_ref VARCHAR(200),
+    next_action TEXT,
+    next_action_at DATE,
+    last_contact_at TIMESTAMP WITH TIME ZONE,
+    dnc_status VARCHAR(20) NOT NULL DEFAULT 'unknown' CHECK (dnc_status IN ('unknown', 'clear', 'do_not_contact')),
+    status VARCHAR(10) NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'removed')),
+    removed_reason VARCHAR(20),
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_deal_people_active
+    ON deal_people(contact_source, contact_ref, role) WHERE status = 'active';
+
+CREATE TABLE IF NOT EXISTS deal_matches (
+    id SERIAL PRIMARY KEY,
+    buyer_id INTEGER NOT NULL REFERENCES deal_people(id) ON DELETE CASCADE,
+    listing_ref VARCHAR(200) NOT NULL,
+    step VARCHAR(12) NOT NULL DEFAULT 'linked'
+        CHECK (step IN ('linked', 'sent', 'interested', 'inspecting', 'offer', 'done', 'passed')),
+    passed_reason VARCHAR(20),
+    sent_at TIMESTAMP WITH TIME ZONE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW(),
+    UNIQUE (buyer_id, listing_ref)
+);
+
+CREATE TABLE IF NOT EXISTS deal_activity (
+    id SERIAL PRIMARY KEY,
+    person_id INTEGER REFERENCES deal_people(id) ON DELETE CASCADE,
+    match_id INTEGER REFERENCES deal_matches(id) ON DELETE SET NULL,
+    type VARCHAR(30) NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+CREATE INDEX IF NOT EXISTS idx_deal_activity_person ON deal_activity(person_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS deal_listing_meta (
+    listing_ref VARCHAR(200) PRIMARY KEY,
+    authority VARCHAR(20) NOT NULL DEFAULT 'not_confirmed' CHECK (authority IN ('signed', 'other_agent', 'not_confirmed')),
+    updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);

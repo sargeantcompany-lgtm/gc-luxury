@@ -156,6 +156,22 @@ export const workingListApi = {
   logSend: (id, message) => api.post(`/working-list/people/${id}/send`, { message }),
 };
 
+// ── Deal Maker ──────────────────────────────────────────────────
+// Phone numbers and notes only ever go in request bodies, never in URLs.
+export const dealMakerApi = {
+  load: () => api.get('/deal-maker'),
+  refs: () => api.get('/deal-maker/refs'),
+  search: (q) => api.post('/deal-maker/search', { q }),
+  lookup: (source, ref) => api.post('/deal-maker/lookup', { source, ref }),
+  add: (data) => api.post('/deal-maker/people', data),
+  updatePerson: (id, data) => api.patch(`/deal-maker/people/${id}`, data),
+  link: (buyerId, listingRef) => api.post('/deal-maker/matches', { buyer_id: buyerId, listing_ref: listingRef }),
+  setStep: (id, data) => api.patch(`/deal-maker/matches/${id}`, data),
+  log: (data) => api.post('/deal-maker/activity', data),
+  history: (id) => api.get(`/deal-maker/people/${id}/activity`),
+  setAuthority: (listingRef, authority) => api.put('/deal-maker/listings/authority', { listing_ref: listingRef, authority }),
+};
+
 // ── Listing Checklists ───────────────────────────────────────────
 export const listingChecklistsApi = {
   list: () => api.get('/listing-checklists'),

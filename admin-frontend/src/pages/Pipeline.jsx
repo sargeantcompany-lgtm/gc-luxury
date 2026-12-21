@@ -2,6 +2,7 @@ import React, { useState, useEffect, useCallback } from 'react';
 import { contactsApi, brandsApi } from '../services/api';
 import { useToast } from '../components/Toast';
 import Modal from '../components/Modal';
+import { AddToDealMakerButton, useDealMakerRefs } from '../components/AddToDealMaker';
 
 const STAGES = ['New', 'Contacted', 'Warm', 'Meeting Booked', 'Listed'];
 const STAGE_COLORS = {
@@ -19,6 +20,7 @@ const emptyForm = {
 
 export default function Pipeline() {
   const { show } = useToast();
+  const dealMaker = useDealMakerRefs();
   const [contacts, setContacts] = useState([]);
   const [brands, setBrands] = useState([]);
   const [loading, setLoading] = useState(true);
@@ -142,6 +144,9 @@ export default function Pipeline() {
                           </span>
                         </div>
                       )}
+                      <div onClick={e => e.stopPropagation()} style={{ marginTop: 6 }}>
+                        <AddToDealMakerButton source="contact" contactRef={contact.id} rolesFor={dealMaker.rolesFor} onAdded={dealMaker.reload} compact className="btn btn-sm btn-secondary" />
+                      </div>
                       {/* Stage buttons */}
                       <div style={{ display: 'flex', gap: 4, marginTop: 8, flexWrap: 'wrap' }}>
                         {stageIdx(stage) > 0 && (

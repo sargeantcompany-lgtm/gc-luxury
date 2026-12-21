@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { workingListApi } from '../services/api';
 import { useToast } from '../components/Toast';
+import { AddToDealMakerButton, useDealMakerRefs } from '../components/AddToDealMaker';
 import './WorkingList.css';
 
 const today = new Date().toISOString().slice(0, 10);
@@ -24,6 +25,7 @@ function smsPhone(phone) {
 
 export default function WorkingList() {
   const { show } = useToast();
+  const dealMaker = useDealMakerRefs();
   const [people, setPeople] = useState([]);
   const [total, setTotal] = useState(0);
   const [lists, setLists] = useState([]);
@@ -411,6 +413,7 @@ export default function WorkingList() {
                       : <><td>{person.suburb || 'Other / unassigned'}</td><td>{person.address || ''}</td></>}
                     <td style={{ maxWidth: 480 }}>{person.details || ''}</td>
                     <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
+                      <AddToDealMakerButton source="working_list" contactRef={person.id} rolesFor={dealMaker.rolesFor} onAdded={dealMaker.reload} compact />
                       <button className="btn btn-ghost btn-sm" type="button" onClick={() => openForm(person)}>Edit</button>
                       <button className="btn btn-ghost btn-sm" type="button" onClick={() => deletePerson(person)}>Delete</button>
                     </td>
@@ -443,6 +446,7 @@ export default function WorkingList() {
                 </dl>
                 <div className="working-list-person-actions">
                   <button className="btn btn-secondary" type="button" onClick={() => openForm(person)}>Edit</button>
+                  <AddToDealMakerButton source="working_list" contactRef={person.id} rolesFor={dealMaker.rolesFor} onAdded={dealMaker.reload} className="btn btn-secondary" />
                   <button className="btn btn-ghost" type="button" onClick={() => deletePerson(person)}>Delete</button>
                 </div>
               </article>

@@ -13,7 +13,7 @@ cd admin-frontend && npm install && npm run dev       # CRM dev server, http://l
 cd connector-frontend && npm install && npm run dev   # Connector dev server, http://localhost:5174
 ```
 
-There is no test suite (`npm test` is an unimplemented stub) and no lint script configured — don't invent commands for either.
+`npm test` runs the Deal Maker tests (`server/dealMaker/logic.test.js`: price parsing, matching, phone normalising). There is no lint script.
 
 Working List owner CSVs use `Address`, `Owner`, and `Mobile` columns. Suburbs with 10+ entries get
 their own category; smaller suburbs share an “Other suburbs” category. Preview locally with
@@ -71,3 +71,15 @@ Every public form (contact, appraisal request, offers, client portal and Vantage
 ### Deployment
 
 Single Railway service (`railway.toml`, Nixpacks): `npm install && npm run build` then `npm start`. One Express process serves the static site, both built SPAs, and both APIs — there's no separate deploy target per frontend.
+
+### Deal Maker
+
+`/admin/deal-maker` shows only the buyers and sellers Adam added by hand ("Add to Deal Maker" on Contacts,
+Pipeline and Working List, or "+ Add person"). API: `server/crm/routes/dealMaker.js` at `/api/deal-maker`
+(CRM admin key). Rules and scoring: `server/dealMaker/logic.js` (tested). Tables `deal_people`,
+`deal_matches`, `deal_activity`, `deal_listing_meta` (end of `schema.sql`; undo with
+`database/rollback-deal-maker.sql`) hold references only: names and phones are read live from `contacts` /
+`working_list_people`, properties from the Off-Market JSON files via `offMarketListings()` exported by
+`server/agent/index.js`. Off-market prices and beds are free text: parse with `parsePrice`/`parseBeds`, never
+guess. Nothing is sent from the server: Text opens the phone's Messages app and a property only becomes "Sent"
+after Adam confirms. Search is a POST so phone numbers never reach URLs or logs.

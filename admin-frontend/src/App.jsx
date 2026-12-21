@@ -14,6 +14,7 @@ import RayWhite from './pages/RayWhite';
 import ActivityLog from './pages/ActivityLog';
 import Settings from './pages/Settings';
 import WorkingList from './pages/WorkingList';
+import DealMaker from './pages/DealMaker';
 
 export default function App() {
   return (
@@ -25,6 +26,7 @@ export default function App() {
             <Route path="dashboard" element={<Dashboard />} />
             <Route path="contacts" element={<Contacts />} />
             <Route path="pipeline" element={<Pipeline />} />
+            <Route path="deal-maker" element={<DealMaker />} />
             {/* Campaigns and Templates are switched off for now (pages kept in src/pages). */}
             <Route path="campaigns" element={<Navigate to="/dashboard" replace />} />
             <Route path="templates" element={<Navigate to="/dashboard" replace />} />
