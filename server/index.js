@@ -19,6 +19,7 @@ const gcBlogRouter = require("./crm/routes/gcBlog");
 const listingChecklistsRouter = require("./crm/routes/listingChecklists");
 const workingListRouter = require("./crm/routes/workingList");
 const dealMakerRouter = require("./crm/routes/dealMaker");
+const doNotContactRouter = require("./crm/routes/doNotContact");
 const { requireAdmin: requireCrmAdmin } = require("./crm/adminAuth");
 const connectorBuyerRouter = require("./connector/routes/buyer");
 const connectorAdminListingsRouter = require("./connector/routes/adminListings");
@@ -102,6 +103,7 @@ app.use("/api/settings", requireCrmAdmin, settingsRouter);
 app.use("/api/listing-checklists", requireCrmAdmin, listingChecklistsRouter);
 app.use("/api/working-list", requireCrmAdmin, workingListRouter);
 app.use("/api/deal-maker", requireCrmAdmin, dealMakerRouter);
+app.use("/api/do-not-contact", requireCrmAdmin, doNotContactRouter);
 
 // GC Luxury public listings - GET is public (read by the marketing site),
 // write routes are admin-gated inside the router itself.

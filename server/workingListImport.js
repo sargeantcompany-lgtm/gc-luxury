@@ -1,5 +1,6 @@
 const XLSX = require("xlsx");
 const { ensureSchema, pool } = require("./db");
+const { blockedKeys, phoneKey } = require("./doNotContact");
 
 function clean(value) {
   return String(value ?? "")
@@ -149,6 +150,13 @@ function summarizeWorkingListContacts(contacts) {
   return { total: contacts.length, groups };
 }
 
+// Takes out anyone whose mobile is on the do-not-contact list.
+async function dropDoNotContact(contacts, db = pool) {
+  const blocked = await blockedKeys(db);
+  const kept = contacts.filter((contact) => !blocked.has(phoneKey(contact.phone)));
+  return { kept, blocked: contacts.length - kept.length };
+}
+
 async function importWorkingListContacts(contacts, options = {}) {
   if (options.ensureSchema) await ensureSchema();
   const client = await pool.connect();
@@ -156,7 +164,9 @@ async function importWorkingListContacts(contacts, options = {}) {
 
   try {
     await client.query("BEGIN");
-    for (const contact of contacts) {
+    // Never import a do-not-contact number, whoever calls this.
+    const { kept } = await dropDoNotContact(contacts, client);
+    for (const contact of kept) {
       const listName = contact.listName || "Owners & Mobiles";
       const legacy = await client.query(`
         UPDATE working_list_people AS person
@@ -203,6 +213,7 @@ async function importWorkingListContacts(contacts, options = {}) {
 }
 
 module.exports = {
+  dropDoNotContact,
   importWorkingListContacts,
   parseWorkingListBuffer,
   parseBuyerWorkingListBuffer,

@@ -258,6 +258,7 @@
   .working-list-person-actions {
     display: flex;
     gap: 8px;
+    flex-wrap: wrap;
     border-top: 1px solid var(--border);
     padding-top: 8px;
   }
@@ -293,4 +294,10 @@
 .working-list-send-button.is-sent,
 .working-list-send-button.is-sent small {
   color: #dc2626;
+}
+
+.working-list-yes-note {
+  color: #047857;
+  font-size: 12px;
+  font-weight: 700;
 }

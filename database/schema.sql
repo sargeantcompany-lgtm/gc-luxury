@@ -416,3 +416,38 @@ CREATE TABLE IF NOT EXISTS deal_listing_meta (
     authority VARCHAR(20) NOT NULL DEFAULT 'not_confirmed' CHECK (authority IN ('signed', 'other_agent', 'not_confirmed')),
     updated_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
 );
+
+-- ============================================
+-- Do-not-contact numbers and SMS replies
+-- People who said no / STOP. Every upload and add is checked against this list
+-- (by mobile, any format), and Deal Maker shows them as do not contact.
+-- gc_phone_key matches normalisePhone in server/dealMaker/logic.js.
+-- ============================================
+CREATE OR REPLACE FUNCTION gc_phone_key(t TEXT) RETURNS TEXT AS $$
+  SELECT CASE
+    WHEN d ~ '^61[0-9]{9}$' THEN '0' || substring(d FROM 3)
+    ELSE d END
+  FROM (SELECT regexp_replace(COALESCE(t, ''), '[^0-9]', '', 'g') AS d) AS x
+$$ LANGUAGE SQL IMMUTABLE;
+
+CREATE TABLE IF NOT EXISTS do_not_contact_numbers (
+    id SERIAL PRIMARY KEY,
+    phone_key VARCHAR(20) NOT NULL UNIQUE,
+    phone VARCHAR(50) NOT NULL,
+    name VARCHAR(200) NOT NULL DEFAULT '',
+    reason TEXT NOT NULL DEFAULT '',
+    source TEXT NOT NULL DEFAULT '',
+    saved_details TEXT NOT NULL DEFAULT '',
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);
+
+CREATE TABLE IF NOT EXISTS sms_replies (
+    id SERIAL PRIMARY KEY,
+    person_id INTEGER NOT NULL UNIQUE REFERENCES working_list_people(id) ON DELETE CASCADE,
+    outcome VARCHAR(10) NOT NULL DEFAULT 'yes' CHECK (outcome IN ('yes')),
+    reply TEXT NOT NULL DEFAULT '',
+    campaign TEXT NOT NULL DEFAULT '',
+    replied_on DATE,
+    done BOOLEAN NOT NULL DEFAULT FALSE,
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT NOW()
+);

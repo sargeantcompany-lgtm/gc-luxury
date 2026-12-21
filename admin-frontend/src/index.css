@@ -689,3 +689,13 @@ details.lc-section[open] > summary { border-bottom: 1px solid var(--border); }
   .lc-phases { grid-template-columns: 1fr; gap: 8px; }
   .lc-progress { position: static; }
 }
+
+/* Dashboard: Said yes to SMS */
+.said-yes-item { padding: 14px 0; border-bottom: 1px solid var(--border); }
+.said-yes-item:last-child { border-bottom: 0; }
+.said-yes-top { display: flex; flex-wrap: wrap; gap: 6px 14px; align-items: center; font-size: 14px; }
+.said-yes-top a { color: var(--primary); text-decoration: none; font-size: 13px; }
+.said-yes-reply { margin-top: 6px; font-size: 13px; color: #047857; font-weight: 600; }
+.said-yes-brief { margin-top: 4px; font-size: 13px; }
+.said-yes-brief span { color: var(--text-muted); }
+.said-yes-meta { margin-top: 4px; font-size: 12px; color: var(--text-muted); }

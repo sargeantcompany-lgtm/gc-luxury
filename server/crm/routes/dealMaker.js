@@ -20,6 +20,8 @@ const PEOPLE_SQL = `
     COALESCE(c.do_not_contact, FALSE) AS contact_dnc,
     c.dnc_reason AS contact_dnc_reason,
     w.details AS wl_details,
+    EXISTS (SELECT 1 FROM do_not_contact_numbers d
+      WHERE d.phone_key = gc_phone_key(CASE dp.contact_source WHEN 'contact' THEN c.phone ELSE w.phone END)) AS list_dnc,
     (c.id IS NULL AND w.id IS NULL) AS contact_missing,
     (SELECT MAX(a.created_at) FROM deal_activity a WHERE a.person_id = dp.id AND a.type <> 'todo_done') AS last_activity_at
   FROM deal_people dp
@@ -30,6 +32,7 @@ const PEOPLE_SQL = `
 // Do-not-contact, from every place it can be recorded.
 function dncFor(row) {
   if (row.dnc_status === "do_not_contact") return { blocked: true, reason: "Marked do not contact on Deal Maker" };
+  if (row.list_dnc) return { blocked: true, reason: "On the do-not-contact list (said no)" };
   if (row.contact_dnc) return { blocked: true, reason: row.contact_dnc_reason ? `Do Not Contact: ${row.contact_dnc_reason}` : "Marked Do Not Contact in Contacts" };
   if (L.dncFromText(row.wl_details)) return { blocked: true, reason: "Working List says do not contact (DNCR or unsubscribed)" };
   return { blocked: false, reason: "" };

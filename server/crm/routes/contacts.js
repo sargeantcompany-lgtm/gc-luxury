@@ -5,6 +5,7 @@ const csv = require('csv-parser');
 const xlsx = require('xlsx');
 const { Readable } = require('stream');
 const db = require('../../db');
+const { isBlocked, blockedKeys, phoneKey } = require('../../doNotContact');
 
 const upload = multer({ storage: multer.memoryStorage(), limits: { fileSize: 20 * 1024 * 1024 } });
 
@@ -184,6 +185,13 @@ router.post('/', async (req, res) => {
        pipeline_stage || 'New', source || null,
        ...BUYER_FIELDS.map(k => cleanBuyerField(k, req.body[k]))]
     );
+    if (phone && await isBlocked(phone)) {
+      const flagged = await db.query(
+        `UPDATE contacts SET do_not_contact=TRUE, dnc_reason='On the do-not-contact list' WHERE id=$1 RETURNING *`,
+        [result.rows[0].id]
+      );
+      result.rows[0] = flagged.rows[0];
+    }
     await db.query(
       `INSERT INTO activity_log (contact_id, brand_id, type, description) VALUES ($1,$2,$3,$4)`,
       [result.rows[0].id, brand_id || null, 'contact_created', `Contact created: ${first_name} ${last_name}`]
@@ -428,7 +436,8 @@ router.post('/import', upload.single('file'), async (req, res) => {
       });
     }
 
-    let imported = 0, skipped = 0, errors = 0;
+    let imported = 0, skipped = 0, errors = 0, blocked = 0;
+    const dncKeys = await blockedKeys(db);
 
     for (const rawRow of rows) {
       const r = mapRow(normalize(rawRow));
@@ -437,6 +446,8 @@ router.post('/import', upload.single('file'), async (req, res) => {
           const exists = await db.query('SELECT id FROM contacts WHERE email=$1', [r.email]);
           if (exists.rows.length) { skipped++; continue; }
         }
+        // Do-not-contact numbers are kept out of uploads.
+        if (r.phone && dncKeys.has(phoneKey(r.phone))) { blocked++; continue; }
         await db.query(
           `INSERT INTO contacts (brand_id, first_name, last_name, email, phone, address, city, state, zip, pipeline_stage, source,
                                  is_buyer, is_seller, price_min, price_max, buyer_locations, buyer_notes)
@@ -453,11 +464,11 @@ router.post('/import', upload.single('file'), async (req, res) => {
     if (brand_id) {
       await db.query(
         `INSERT INTO activity_log (brand_id, type, description, metadata) VALUES ($1,$2,$3,$4)`,
-        [brand_id, 'import', `Imported ${imported} contacts from ${req.file.originalname}`, JSON.stringify({ imported, skipped, errors })]
+        [brand_id, 'import', `Imported ${imported} contacts from ${req.file.originalname}`, JSON.stringify({ imported, skipped, errors, blocked })]
       );
     }
 
-    res.json({ success: true, imported, skipped, errors, total: rows.length });
+    res.json({ success: true, imported, skipped, errors, blocked, total: rows.length });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

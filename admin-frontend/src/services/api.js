@@ -154,6 +154,17 @@ export const workingListApi = {
   summerAuctionLink: () => api.get('/working-list/summer-auction-link'),
   rotateSummerAuctionLink: () => api.post('/working-list/summer-auction-link/rotate'),
   logSend: (id, message) => api.post(`/working-list/people/${id}/send`, { message }),
+  markReply: (id, outcome, reply) => api.post(`/working-list/people/${id}/reply`, { outcome, reply }),
+  replies: (all = false) => api.get('/working-list/replies', { params: all ? { all: 'true' } : {} }),
+  setReplyDone: (id, done) => api.put(`/working-list/replies/${id}`, { done }),
+};
+
+// ── Do-not-contact list ─────────────────────────────────────────
+// Phone numbers only go in request bodies, never in URLs.
+export const doNotContactApi = {
+  list: () => api.get('/do-not-contact'),
+  add: (data) => api.post('/do-not-contact', data),
+  remove: (id) => api.delete(`/do-not-contact/${id}`),
 };
 
 // ── Deal Maker ──────────────────────────────────────────────────

@@ -87,7 +87,8 @@ export default function WorkingList() {
         workingListApi.lists().then((data) => setLists(data.lists)),
       ]);
       const duplicates = result.duplicates ? `; combined ${result.duplicates} repeated entries` : '';
-      show(`Imported ${result.imported} contacts into ${result.listName}; skipped ${result.skipped} rows without a usable name and mobile${duplicates}.`, 'success');
+      const blocked = result.blocked ? `; left out ${result.blocked} on the do-not-contact list` : '';
+      show(`Imported ${result.imported} contacts into ${result.listName}; skipped ${result.skipped} rows without a usable name and mobile${duplicates}${blocked}.`, 'success');
     } catch (error) {
       show(error.message, 'error');
     } finally {
@@ -167,6 +168,35 @@ export default function WorkingList() {
         load(search, true, selectedGroup),
       ]);
       show('Contact deleted', 'success');
+    } catch (error) {
+      show(error.message, 'error');
+    }
+  }
+
+  async function markReply(person, outcome) {
+    let reply = '';
+    if (outcome === 'yes') {
+      const typed = window.prompt(`${person.name} said yes. What did they reply? (optional)`, person.said_yes || 'Y');
+      if (typed === null) return;
+      reply = typed;
+    } else {
+      const typed = window.prompt(`${person.name} said no. This adds ${person.phone} to the do-not-contact list and removes it from every Working List list. Their reply (optional):`, 'N');
+      if (typed === null) return;
+      reply = typed;
+    }
+    try {
+      const result = await workingListApi.markReply(person.id, outcome, reply);
+      if (outcome === 'yes') {
+        setPeople((current) => current.map((p) => (p.id === person.id ? { ...p, said_yes: reply || 'Yes' } : p)));
+        show(`${person.name} is on the Dashboard under "Said yes".`, 'success');
+      } else {
+        await Promise.all([
+          workingListApi.lists().then((data) => setLists(data.lists)),
+          loadGroups(),
+          load(search, true, selectedGroup),
+        ]);
+        show(`${person.name} is on the do-not-contact list (${result.removed} removed).`, 'success');
+      }
     } catch (error) {
       show(error.message, 'error');
     }
@@ -406,6 +436,7 @@ export default function WorkingList() {
                         {person.name}
                       </button>
                       {person.last_sent_at && <div className="working-list-sent-note">{sentLabel(person)}</div>}
+                      {person.said_yes && <div className="working-list-yes-note">Said yes</div>}
                     </td>
                     <td>{person.phone}</td>
                     {selectedListName === 'Buyers'
@@ -414,6 +445,8 @@ export default function WorkingList() {
                     <td style={{ maxWidth: 480 }}>{person.details || ''}</td>
                     <td style={{ whiteSpace: 'nowrap', textAlign: 'right' }}>
                       <AddToDealMakerButton source="working_list" contactRef={person.id} rolesFor={dealMaker.rolesFor} onAdded={dealMaker.reload} compact />
+                      <button className="btn btn-ghost btn-sm" type="button" onClick={() => markReply(person, 'yes')} title="They replied yes">Yes</button>
+                      <button className="btn btn-ghost btn-sm" type="button" onClick={() => markReply(person, 'no')} title="They replied no or STOP">No</button>
                       <button className="btn btn-ghost btn-sm" type="button" onClick={() => openForm(person)}>Edit</button>
                       <button className="btn btn-ghost btn-sm" type="button" onClick={() => deletePerson(person)}>Delete</button>
                     </td>
@@ -443,10 +476,13 @@ export default function WorkingList() {
                   {person.address && <div><dt>Property</dt><dd>{person.address}</dd></div>}
                   {person.email && <div><dt>Email</dt><dd>{person.email}</dd></div>}
                   {person.details && <div><dt>Details</dt><dd>{person.details}</dd></div>}
+                  {person.said_yes && <div><dt>Replied</dt><dd className="working-list-yes-note">Said yes: {person.said_yes}</dd></div>}
                 </dl>
                 <div className="working-list-person-actions">
                   <button className="btn btn-secondary" type="button" onClick={() => openForm(person)}>Edit</button>
                   <AddToDealMakerButton source="working_list" contactRef={person.id} rolesFor={dealMaker.rolesFor} onAdded={dealMaker.reload} className="btn btn-secondary" />
+                  <button className="btn btn-secondary" type="button" onClick={() => markReply(person, 'yes')}>Said yes</button>
+                  <button className="btn btn-secondary" type="button" onClick={() => markReply(person, 'no')}>Said no</button>
                   <button className="btn btn-ghost" type="button" onClick={() => deletePerson(person)}>Delete</button>
                 </div>
               </article>

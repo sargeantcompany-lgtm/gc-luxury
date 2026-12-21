@@ -2,8 +2,10 @@ const express = require("express");
 const crypto = require("crypto");
 const path = require("path");
 const multer = require("multer");
-const { query } = require("../../db");
+const { query, pool } = require("../../db");
+const { isBlocked, addAndRemove } = require("../../doNotContact");
 const {
+  dropDoNotContact,
   importWorkingListContacts,
   parseBuyerWorkingListBuffer,
   parseWorkingListBuffer,
@@ -14,6 +16,7 @@ const router = express.Router();
 const SUMMER_AUCTION_PAGE_KEY = "summer-auction-experience-letter";
 const DEFAULT_LIST_NAME = "Owners & Mobiles";
 const BUYERS_LIST_NAME = "Buyers";
+const DNC_ERROR = "This mobile is on the do-not-contact list.";
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 },
@@ -178,17 +181,19 @@ router.post("/import", uploadOwnerFile, async (req, res) => {
   try {
     // Buyers added to a suburb-based list get their own "Buyers" category in that list.
     const buyerCategory = isBuyerFile && listName !== BUYERS_LIST_NAME ? BUYERS_LIST_NAME : "";
-    const contacts = parsed.contacts.map((contact) => ({
+    const all = parsed.contacts.map((contact) => ({
       ...contact,
       suburb: buyerCategory || contact.suburb,
       listName,
     }));
+    const { kept: contacts, blocked } = await dropDoNotContact(all);
     const imported = await importWorkingListContacts(contacts);
     const summary = summarizeWorkingListContacts(contacts);
     res.status(201).json({
       imported,
       skipped: parsed.skipped,
       duplicates: parsed.duplicates || 0,
+      blocked,
       sourceRows: parsed.sourceRows,
       listName,
       total: summary.total,
@@ -210,6 +215,7 @@ router.get("/people", async (req, res) => {
 
     const people = await query(`
       SELECT id, name, phone, email, details, suburb, address, list_name, updated_at,
+        (SELECT reply FROM sms_replies AS r WHERE r.person_id = working_list_people.id) AS said_yes,
         -- Last text to this mobile in the past 3 months (any list), so it shows red.
         (
           SELECT MAX(log.sent_at)
@@ -246,6 +252,7 @@ router.post("/people", async (req, res) => {
     const listName = cleanListName(req.body.listName);
     if (!name || !phone) return res.status(400).json({ error: "Name and phone are required" });
     if (!listName || listName.length > 120) return res.status(400).json({ error: "List name must be between 1 and 120 characters." });
+    if (await isBlocked(phone)) return res.status(409).json({ error: DNC_ERROR });
 
     const result = await query(`
       INSERT INTO working_list_people (name, phone, email, details, suburb, address, list_name)
@@ -272,6 +279,7 @@ router.put("/people/:id", async (req, res) => {
     const listName = cleanListName(req.body.listName);
     if (!name || !phone) return res.status(400).json({ error: "Name and phone are required" });
     if (!listName || listName.length > 120) return res.status(400).json({ error: "List name must be between 1 and 120 characters." });
+    if (await isBlocked(phone)) return res.status(409).json({ error: DNC_ERROR });
 
     const result = await query(`
       UPDATE working_list_people
@@ -359,6 +367,7 @@ router.post("/people/:id/send", async (req, res) => {
       [req.params.id]
     );
     if (!person.rowCount) return res.status(404).json({ error: "Contact not found" });
+    if (await isBlocked(person.rows[0].phone)) return res.status(409).json({ error: DNC_ERROR });
 
     const message = String(req.body.message || "").trim();
     await query(`
@@ -369,6 +378,76 @@ router.post("/people/:id/send", async (req, res) => {
     res.status(201).json({ logged: true, person: person.rows[0] });
   } catch (error) {
     res.status(500).json({ error: error.message });
+  }
+});
+
+// ── SMS replies ──────────────────────────────────────────────
+// "Yes" replies show on the Dashboard with the brief from the Working List.
+router.get("/replies", async (req, res) => {
+  try {
+    const result = await query(`
+      SELECT r.id, r.reply, r.campaign, r.replied_on::text AS replied_on, r.done,
+             p.id AS person_id, p.name, p.phone, p.email, p.details, p.list_name, p.suburb
+      FROM sms_replies AS r
+      JOIN working_list_people AS p ON p.id = r.person_id
+      WHERE r.outcome = 'yes' AND ($1::boolean OR r.done = FALSE)
+      ORDER BY r.done ASC, r.replied_on DESC NULLS LAST, r.id ASC
+    `, [req.query.all === "true"]);
+    res.json({ replies: result.rows });
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+router.put("/replies/:id", async (req, res) => {
+  try {
+    const result = await query(
+      "UPDATE sms_replies SET done = $1 WHERE id = $2 RETURNING id, done",
+      [req.body.done === true, req.params.id]
+    );
+    if (!result.rowCount) return res.status(404).json({ error: "Reply not found" });
+    res.json(result.rows[0]);
+  } catch (error) {
+    res.status(500).json({ error: error.message });
+  }
+});
+
+// Mark a reply from a Working List row. "yes" puts them on the Dashboard;
+// "no" adds the mobile to the do-not-contact list and removes it from every list.
+router.post("/people/:id/reply", async (req, res) => {
+  const outcome = req.body.outcome;
+  if (!["yes", "no"].includes(outcome)) return res.status(400).json({ error: "Choose yes or no." });
+  const reply = String(req.body.reply || "").trim().slice(0, 1000);
+  const client = await pool.connect();
+  try {
+    const person = await client.query(
+      "SELECT id, name, phone, list_name FROM working_list_people WHERE id = $1",
+      [req.params.id]
+    );
+    if (!person.rowCount) return res.status(404).json({ error: "Contact not found" });
+    const p = person.rows[0];
+    const today = new Date().toLocaleDateString("en-CA", { timeZone: "Australia/Brisbane" });
+    if (outcome === "yes") {
+      await client.query(`
+        INSERT INTO sms_replies (person_id, outcome, reply, campaign, replied_on)
+        VALUES ($1, 'yes', $2, $3, $4)
+        ON CONFLICT (person_id) DO UPDATE
+        SET reply = EXCLUDED.reply, replied_on = EXCLUDED.replied_on, done = FALSE
+      `, [p.id, reply || "Yes", p.list_name, today]);
+      return res.status(201).json({ outcome });
+    }
+    await client.query("BEGIN");
+    const result = await addAndRemove(client, {
+      phone: p.phone, name: p.name, reason: reply || "Said no",
+      source: `SMS reply, ${p.list_name}, ${today}`,
+    });
+    await client.query("COMMIT");
+    res.status(201).json({ outcome, removed: result.removed });
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    res.status(error.status || 500).json({ error: error.message });
+  } finally {
+    client.release();
   }
 });
 

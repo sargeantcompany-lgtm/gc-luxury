@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { brandsApi, contactsApi, activityApi } from '../services/api';
+import { brandsApi, contactsApi, activityApi, workingListApi, doNotContactApi } from '../services/api';
 
 const STAGES = ['New', 'Contacted', 'Warm', 'Meeting Booked', 'Listed'];
 const STAGE_COLORS = {
@@ -22,12 +22,163 @@ function activityIcon(type) {
   return map[type] || '📋';
 }
 
+function smsHref(phone) {
+  return `sms:${String(phone || '').replace(/[^\d+]/g, '')}`;
+}
+
+function shortDay(day) {
+  if (!day) return '';
+  return new Date(`${day}T00:00:00`).toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
+}
+
+// People who replied yes to an SMS, with the brief we have on the Working List.
+function SaidYesCard() {
+  const [replies, setReplies] = useState([]);
+  const [showDone, setShowDone] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    workingListApi.replies(showDone).then((d) => setReplies(d.replies || [])).catch((e) => setError(e.message));
+  }, [showDone]);
+
+  async function setDone(reply, done) {
+    try {
+      await workingListApi.setReplyDone(reply.id, done);
+      setReplies((list) => (showDone ? list.map((r) => (r.id === reply.id ? { ...r, done } : r)) : list.filter((r) => r.id !== reply.id)));
+    } catch (e) {
+      setError(e.message);
+    }
+  }
+
+  return (
+    <div className="card">
+      <div className="card-header">
+        <span className="card-title">Said yes to SMS ({replies.filter((r) => !r.done).length})</span>
+        <label style={{ fontSize: 12, color: 'var(--text-muted)', display: 'flex', gap: 6, alignItems: 'center' }}>
+          <input type="checkbox" checked={showDone} onChange={(e) => setShowDone(e.target.checked)} /> Show done
+        </label>
+      </div>
+      <div className="card-body" style={{ padding: '0 20px' }}>
+        {error && <p style={{ color: 'var(--danger)' }}>{error}</p>}
+        {!replies.length ? (
+          <div className="empty-state" style={{ padding: '24px 0' }}>
+            <p>No yes replies to follow up. Mark replies with the Yes button on the Working List.</p>
+          </div>
+        ) : (
+          <div className="said-yes-list">
+            {replies.map((r) => (
+              <div key={r.id} className="said-yes-item" style={{ opacity: r.done ? 0.55 : 1 }}>
+                <div className="said-yes-top">
+                  <strong>{r.name}</strong>
+                  <a href={smsHref(r.phone)}>{r.phone}</a>
+                  {r.email && <a href={`mailto:${r.email}`}>{r.email}</a>}
+                  <button type="button" className="btn btn-ghost btn-sm" style={{ marginLeft: 'auto' }} onClick={() => setDone(r, !r.done)}>
+                    {r.done ? 'Not done' : 'Done'}
+                  </button>
+                </div>
+                <div className="said-yes-reply">Replied: “{r.reply}”</div>
+                {r.details && <div className="said-yes-brief"><span>Brief:</span> {r.details}</div>}
+                <div className="said-yes-meta">{[r.campaign || r.list_name, shortDay(r.replied_on)].filter(Boolean).join(' · ')}</div>
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// Numbers that said no or STOP. Uploads and new contacts are checked against this list.
+function DoNotContactCard({ numbers, reload }) {
+  const [open, setOpen] = useState(false);
+  const [search, setSearch] = useState('');
+  const [form, setForm] = useState({ phone: '', name: '', reason: '' });
+  const [message, setMessage] = useState('');
+
+  async function add(e) {
+    e.preventDefault();
+    if (!form.phone.trim()) return;
+    if (!window.confirm('Add this mobile to the do-not-contact list? It will be removed from every Working List list.')) return;
+    try {
+      const result = await doNotContactApi.add(form);
+      setForm({ phone: '', name: '', reason: '' });
+      setMessage(`Added. Removed ${result.removed} Working List ${result.removed === 1 ? 'entry' : 'entries'}.`);
+      reload();
+    } catch (err) {
+      setMessage(err.message);
+    }
+  }
+
+  async function remove(n) {
+    if (!window.confirm(`Take ${n.name || n.phone} off the do-not-contact list? Only do this if they asked to hear from you again.`)) return;
+    try {
+      await doNotContactApi.remove(n.id);
+      reload();
+    } catch (err) {
+      setMessage(err.message);
+    }
+  }
+
+  const q = search.trim().toLowerCase();
+  const digits = q.replace(/\D/g, '');
+  const shown = numbers.filter((n) => !q
+    || (n.name || '').toLowerCase().includes(q)
+    || (n.reason || '').toLowerCase().includes(q)
+    || (digits.length >= 3 && n.phone.replace(/\D/g, '').includes(digits)));
+
+  return (
+    <div className="card">
+      <div className="card-header">
+        <span className="card-title">Do-not-contact list ({numbers.length})</span>
+        <button type="button" className="btn btn-ghost btn-sm" onClick={() => setOpen(!open)}>{open ? 'Hide' : 'Show'}</button>
+      </div>
+      {open && (
+        <div className="card-body">
+          <p style={{ fontSize: 13, color: 'var(--text-muted)', marginTop: 0 }}>
+            Every Working List upload, new contact and contact upload is checked against these mobiles, and they can't be texted from the Working List.
+          </p>
+          <form onSubmit={add} style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
+            <input className="form-input" style={{ flex: '1 1 140px' }} placeholder="Mobile" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
+            <input className="form-input" style={{ flex: '1 1 140px' }} placeholder="Name (optional)" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
+            <input className="form-input" style={{ flex: '2 1 200px' }} placeholder="Reason, e.g. replied STOP" value={form.reason} onChange={(e) => setForm({ ...form, reason: e.target.value })} />
+            <button className="btn btn-primary btn-sm" type="submit">Add</button>
+          </form>
+          {message && <p style={{ fontSize: 13 }}>{message}</p>}
+          <input className="form-input" style={{ width: '100%', marginBottom: 8 }} placeholder="Search name, mobile or reason" value={search} onChange={(e) => setSearch(e.target.value)} />
+          <div className="table-wrap">
+            <table>
+              <thead><tr><th>Name</th><th>Mobile</th><th>Reason</th><th>From</th><th></th></tr></thead>
+              <tbody>
+                {shown.map((n) => (
+                  <tr key={n.id}>
+                    <td>{n.name || '—'}</td>
+                    <td>{n.phone}</td>
+                    <td>{n.reason}</td>
+                    <td style={{ fontSize: 12, color: 'var(--text-muted)' }}>{n.source}</td>
+                    <td style={{ textAlign: 'right' }}><button type="button" className="btn btn-ghost btn-sm" onClick={() => remove(n)}>Remove</button></td>
+                  </tr>
+                ))}
+                {!shown.length && <tr><td colSpan={5} style={{ textAlign: 'center', color: 'var(--text-muted)', padding: 20 }}>Nobody found</td></tr>}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 export default function Dashboard() {
   const [brands, setBrands] = useState([]);
   const [stageCounts, setStageCounts] = useState({});
   const [totalContacts, setTotalContacts] = useState(0);
   const [totalDnc, setTotalDnc] = useState(0);
   const [recentActivity, setRecentActivity] = useState([]);
+  const [dncNumbers, setDncNumbers] = useState([]);
+
+  function loadDnc() {
+    doNotContactApi.list().then((d) => setDncNumbers(d.numbers || [])).catch(() => {});
+  }
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -52,6 +203,7 @@ export default function Dashboard() {
       }
     }
     load();
+    loadDnc();
   }, []);
 
   if (loading) return (
@@ -88,8 +240,8 @@ export default function Dashboard() {
             <div className="stat-label">Meetings Booked</div>
           </div>
           <div className="stat-card">
-            <div className="stat-value" style={{ color: 'var(--danger)' }}>{totalDnc}</div>
-            <div className="stat-label">Do Not Contact</div>
+            <div className="stat-value" style={{ color: 'var(--danger)' }}>{dncNumbers.length}</div>
+            <div className="stat-label">Do Not Contact{totalDnc ? ` · ${totalDnc} contacts flagged` : ''}</div>
           </div>
         </div>
 
@@ -141,6 +293,11 @@ export default function Dashboard() {
               )}
             </div>
           </div>
+        </div>
+
+        <div style={{ display: 'grid', gap: 20, marginBottom: 20 }}>
+          <SaidYesCard />
+          <DoNotContactCard numbers={dncNumbers} reload={loadDnc} />
         </div>
 
         <div style={{ display: 'grid', gap: 20 }}>
