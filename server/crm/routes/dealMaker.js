@@ -23,7 +23,9 @@ const PEOPLE_SQL = `
     EXISTS (SELECT 1 FROM do_not_contact_numbers d
       WHERE d.phone_key = gc_phone_key(CASE dp.contact_source WHEN 'contact' THEN c.phone ELSE w.phone END)) AS list_dnc,
     (c.id IS NULL AND w.id IS NULL) AS contact_missing,
-    (SELECT MAX(a.created_at) FROM deal_activity a WHERE a.person_id = dp.id AND a.type <> 'todo_done') AS last_activity_at
+    (SELECT MAX(a.created_at) FROM deal_activity a WHERE a.person_id = dp.id AND a.type <> 'todo_done') AS last_activity_at,
+    (SELECT a.note FROM deal_activity a WHERE a.person_id = dp.id AND a.type = 'note' ORDER BY a.created_at DESC, a.id DESC LIMIT 1) AS last_note,
+    (SELECT COUNT(*)::int FROM deal_activity a WHERE a.person_id = dp.id AND a.type = 'note') AS note_count
   FROM deal_people dp
   LEFT JOIN contacts c ON dp.contact_source = 'contact' AND c.id::text = dp.contact_ref
   LEFT JOIN working_list_people w ON dp.contact_source = 'working_list' AND w.id::text = dp.contact_ref
@@ -51,6 +53,7 @@ function shapePerson(row) {
     listing_ref: row.listing_ref, contact_address: row.contact_address || "",
     next_action: row.next_action, next_action_at: row.next_action_day || null,
     last_contact_at: row.last_contact_at, last_activity_at: row.last_activity_at,
+    last_note: row.last_note || "", note_count: row.note_count || 0,
     status: row.status, created_at: row.created_at, updated_at: row.updated_at,
   };
 }

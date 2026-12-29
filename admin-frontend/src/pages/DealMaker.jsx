@@ -111,6 +111,7 @@ export default function DealMaker() {
   const [texting, setTexting] = useState(null);       // { person, matchId }
   const [confirm, setConfirm] = useState(null);       // { kind: 'text'|'call', person, matchId, message }
   const [historyFor, setHistoryFor] = useState(null); // person
+  const [notesFor, setNotesFor] = useState(null); // person
 
   const load = useCallback(async () => {
     try {
@@ -339,11 +340,13 @@ export default function DealMaker() {
                         );
                       }) : <div className="dm-empty">{pick === b.id ? 'Press Link on a property below' : 'Drag a property here, or tap the name'}</div>}
                       <NextLine person={b} onEdit={() => setEditing(b)} />
+                      <LastNote person={b} onOpen={() => setNotesFor(b)} />
                       {quiet && <StillWorking person={b} onKeep={() => keep(b)} onRemove={() => setRemoving(b)} />}
                       <div className="dm-actions">
                         <button className="btn btn-secondary btn-sm" disabled={b.dnc.blocked || !b.phone} onClick={() => startCall(b)}>Call</button>
                         <button className="btn btn-secondary btn-sm" disabled={b.dnc.blocked || !b.phone} onClick={() => startText(b, linked.find(m => m.step === 'linked')?.id || linked[0]?.id)}>Text</button>
                         <button className="btn btn-ghost btn-sm" onClick={() => setEditing(b)}>Edit</button>
+                        <button className="btn btn-ghost btn-sm" onClick={() => setNotesFor(b)}>Notes{b.note_count ? ` (${b.note_count})` : ''}</button>
                         <button className="btn btn-ghost btn-sm" onClick={() => setHistoryFor(b)}>History</button>
                         <button className="btn btn-ghost btn-sm" onClick={() => setRemoving(b)}>Remove</button>
                       </div>
@@ -411,6 +414,7 @@ export default function DealMaker() {
                         <button className="btn btn-secondary btn-sm" disabled={s.dnc.blocked || !s.phone} onClick={() => startCall(s)}>Call</button>
                         <button className="btn btn-secondary btn-sm" disabled={s.dnc.blocked || !s.phone} onClick={() => startText(s, null)}>Text</button>
                         <button className="btn btn-ghost btn-sm" onClick={() => setEditing(s)}>Edit</button>
+                        <button className="btn btn-ghost btn-sm" onClick={() => setNotesFor(s)}>Notes{s.note_count ? ` (${s.note_count})` : ''}</button>
                         <button className="btn btn-ghost btn-sm" onClick={() => setHistoryFor(s)}>History</button>
                         <button className="btn btn-ghost btn-sm" onClick={() => setRemoving(s)}>Remove</button>
                       </div>
@@ -494,6 +498,7 @@ export default function DealMaker() {
         </Modal>
       )}
       {historyFor && <HistoryModal person={historyFor} onClose={() => setHistoryFor(null)} />}
+      {notesFor && <NotesModal person={notesFor} onClose={() => setNotesFor(null)} onSaved={load} />}
     </div>
   );
 }
@@ -697,6 +702,64 @@ function TextModal({ person, matchId: firstMatch, matches, propById, onAuthority
         </details>
         <p className="dm-muted" style={{ fontSize: 12 }}>Nothing is sent from here. Your phone's Messages app opens with this text, and you press send.</p>
       </div>
+    </Modal>
+  );
+}
+
+function LastNote({ person, onOpen }) {
+  if (!person.last_note) return null;
+  return (
+    <button type="button" className="dm-last-note" onClick={onOpen} title="Open notes">
+      <span>Note:</span> {person.last_note}
+    </button>
+  );
+}
+
+function NotesModal({ person, onClose, onSaved }) {
+  const [notes, setNotes] = useState(null);
+  const [text, setText] = useState('');
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+  useEffect(() => {
+    dealMakerApi.history(person.id)
+      .then(d => setNotes((d.activity || []).filter(a => a.type === 'note')))
+      .catch(e => setError(e.message));
+  }, [person.id]);
+
+  async function save() {
+    const note = text.trim();
+    if (!note) return;
+    setSaving(true); setError('');
+    try {
+      const r = await dealMakerApi.log({ type: 'note', person_id: person.id, note });
+      setNotes(list => [r.activity, ...(list || [])]);
+      setText('');
+      onSaved?.();
+    } catch (e) {
+      setError(e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <Modal open onClose={onClose} title={`Notes · ${person.name}`} size="md">
+      <textarea className="form-input" rows={4} placeholder="Write a note…" value={text}
+        onChange={e => setText(e.target.value)} style={{ width: '100%' }} autoFocus />
+      <div style={{ display: 'flex', justifyContent: 'flex-end', margin: '8px 0 16px' }}>
+        <button className="btn btn-primary btn-sm" disabled={saving || !text.trim()} onClick={save}>{saving ? 'Saving…' : 'Save note'}</button>
+      </div>
+      {error && <p className="dm-error">{error}</p>}
+      {!notes && !error && <p className="dm-muted">Loading…</p>}
+      {notes && !notes.length && <p className="dm-muted">No notes yet.</p>}
+      <ul className="dm-notes">
+        {(notes || []).map(a => (
+          <li key={a.id}>
+            <time className="dm-muted">{new Date(a.created_at).toLocaleString('en-AU', { day: 'numeric', month: 'short', year: 'numeric', hour: 'numeric', minute: '2-digit' })}</time>
+            <p>{a.note}</p>
+          </li>
+        ))}
+      </ul>
     </Modal>
   );
 }
